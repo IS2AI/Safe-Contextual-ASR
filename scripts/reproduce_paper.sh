@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Every LibriSpeech cell of Tables I, II and V and the Table IV rows, in order. Expected values are
-# printed next to each step (docs/RESULTS.md). Full runs take about 40 GPU-hours on one H100
-# (most of it Voxtral decoding); set BACKBONES to a subset to shorten. Table III's transfer rows
-# need the corpora described in docs/DATA.md and are listed at the end.
+# Every LibriSpeech cell of Tables I and II, the list-size sweep (docs/RESULTS.md B.1), the Table IV
+# rows and the per-utterance timings (B.2), in order. Expected values are printed next to each
+# step. Full runs take about 40 GPU-hours on one H100 (most of it Voxtral decoding); set BACKBONES
+# to a subset to shorten. Table III's transfer rows need the corpora described in docs/DATA.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LISTS="${LISTS:-data/is21_deep_bias}"; AUDIO="${AUDIO:-data/LibriSpeech}"
@@ -52,7 +52,7 @@ for b in $BACKBONES; do for split in test-clean test-other; do
 done; done
 echo "   (Table II base rows: repeat the three conditions without --adapter; Voxtral off-domain rows: --adapter $CKPT/adapters/voxtral_offdomain)"
 
-echo "== Fig. 2: list size k on test-other (expected Kimi B-WER 4.26 at k=10, 4.21 at k=50)"
+echo "== List-size sweep, test-other (docs/RESULTS.md B.1; expected Kimi B-WER 4.22 at k=10, 4.21 at k=50)"
 for b in $BACKBONES; do for k in 5 10 20 30 80 120; do
   d="$OUT/decode_${b}_test-other_k$k"
   casr decode --backbone "$b" --model "$(model_of $b)" --adapter "$(adapter_of $b)" --manifest "$OUT/manifests/test-other_n2000.jsonl" \
@@ -77,6 +77,6 @@ print("  held-out Recall@10 plain/real/shuffled: %.2f / %.2f / %.2f" % tuple(rep
 print("  real - plain:", paired_bootstrap(rep["plain"]["per_row"], rep["real"]["per_row"])["ci95_pp"], " real - shuffled:", paired_bootstrap(rep["shuffled"]["per_row"], rep["real"]["per_row"])["ci95_pp"])
 EOF
 
-echo "== Table V: per-utterance decode seconds are in each results.jsonl ('seconds'); retrieval timing in retrieval summaries"
+echo "== Timing (docs/RESULTS.md B.2): per-utterance decode seconds are in each results.jsonl ('seconds'); retrieval timing in retrieval summaries"
 echo "== Table III (ContextASR): casr contextasr --stage run ... then --stage pack; see docs/RESULTS.md"
 echo "done"

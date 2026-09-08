@@ -22,7 +22,8 @@ transcript. This package does both:
 On the official LibriSpeech biasing protocol the system reaches biased-word error rates of
 1.04 % (test-clean) and 2.88 % (test-other) with 2,000 candidates; a wrong list costs at most
 0.33 B-WER points and no list costs at most 0.18 WER points relative to the unadapted model.
-All tables of the paper are listed with their reproduction commands in [docs/RESULTS.md](docs/RESULTS.md).
+Every table of the letter, and every result it only summarises in prose, is listed with its
+reproduction command in [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Install
 
@@ -68,7 +69,7 @@ graph). Use `checkpoints/retriever_librispeech.pt` for LibriSpeech-style rare wo
 
 ```bash
 bash scripts/reproduce_small.sh     # 30 min on one GPU: retrieval, one decode cell, the graph rerank; pass/fail with tolerances
-bash scripts/reproduce_paper.sh     # every cell of Tables I–V, in order, with the expected value next to each command
+bash scripts/reproduce_paper.sh     # every LibriSpeech cell of Tables I–II, the list-size sweep, Table IV and the timings, with expected values
 ```
 
 Data: LibriSpeech test sets (OpenSLR 12), the official biasing lists
@@ -92,7 +93,17 @@ casr train-retriever --query-features features/queries --entry-features features
 ```
 
 `configs/` holds every hyperparameter of the released heads and adapters;
-[docs/DETAILS.md](docs/DETAILS.md) explains each choice and lists what the paper had no room for.
+[docs/DETAILS.md](docs/DETAILS.md) explains each choice.
+
+## What the letter leaves to this repository
+
+- **Training settings** of the retriever heads and the four adapters: [docs/DETAILS.md](docs/DETAILS.md) §1 and §3, `configs/`.
+- **Prompt templates, verbatim**, one rendering per backbone: [docs/DETAILS.md](docs/DETAILS.md) §3 and `contextual_asr/prompt.py`.
+- **Decoder list size** (k = 5 … 120, B-WER and prompt tokens per backbone): [docs/RESULTS.md](docs/RESULTS.md) B.1, figure and data in `docs/figures/`.
+- **Timing and memory** per stage: [docs/RESULTS.md](docs/RESULTS.md) B.2, [docs/DETAILS.md](docs/DETAILS.md) §5.
+- **Graph reranking beyond Table IV**: transcript-level effect, candidate expansion, ContextASR edge coverage, development sweeps: [docs/RESULTS.md](docs/RESULTS.md) B.3, [docs/DETAILS.md](docs/DETAILS.md) §2.
+- **ContextASR-Bench in full** (four conditions, WER and NE-WER) and the Earnings-22 and Spoken Wikipedia details behind Table III: [docs/RESULTS.md](docs/RESULTS.md).
+- **The catalog** is released as encoded vectors plus entries (`checkpoints/librispeech_catalog`), not as audio; `casr render` regenerates the Kokoro renderings from the name list.
 
 ## Hardware and cost
 
@@ -111,7 +122,7 @@ casr train-retriever --query-features features/queries --entry-features features
 contextual_asr/   the package: features, retriever, catalog, search, rerank, graph, prompt, decode/, score, data/, train/, benchmarks/
 configs/          pinned hyperparameters of the released heads and adapters
 scripts/          download_models.sh, reproduce_small.sh, reproduce_paper.sh
-docs/             RESULTS.md (paper tables with commands), DETAILS.md (everything the letter omits), DATA.md
+docs/             RESULTS.md (letter tables + repository-only results, with commands), DETAILS.md, DATA.md, figures/
 tests/            CPU unit tests
 ```
 

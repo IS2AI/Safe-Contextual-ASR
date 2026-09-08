@@ -49,7 +49,7 @@ data/contextasr_bench/code/evaluation/{prepare_asr_result_for_metrics.py,calcula
 Source: https://huggingface.co/datasets/MrSupW/ContextASR-Bench (data) and the benchmark's
 repository for `code/evaluation`. 15,326 Speech-EN utterances; the scoring code is invoked as is.
 
-## Earnings-22 and Spoken Wikipedia (Table III rows, Table IV, Fig. 3)
+## Earnings-22 and Spoken Wikipedia (Table III rows, Table IV, Fig. 2)
 
 The Spoken Wikipedia retrieval rankings and annotations used by Table IV are released
 (`checkpoints/spoken_wikipedia/`), so Table IV and the rerank check of `reproduce_small.sh`

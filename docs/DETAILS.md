@@ -2,6 +2,33 @@
 
 Everything below is fixed in `configs/` or in the code; this page explains the choices.
 
+Where the letter points to "the repository":
+
+| Letter | Here |
+|---|---|
+| Sec. II-A, "remaining training settings for all components are listed in the repository" | §1 (retriever), §3 (adapters), `configs/*.json` |
+| Sec. II-C, "the same instruction template, given verbatim in the repository" | §3, prompt templates (three backbone-specific renderings of one content) |
+| Sec. III-B, prompt cost of top-50 vs top-10 lists | `docs/RESULTS.md` B.1 |
+| Sec. III-D, expansion, ContextASR edge coverage, development sweeps | §2 and `docs/RESULTS.md` B.3 |
+| Sec. IV, timing and "measurement details are in the repository" | §5 and `docs/RESULTS.md` B.2 |
+
+## 0. The method in formulas
+
+Frozen encoder `f`, catalog head `g_b`, query head `g_q`, both heads projecting to unit-normalised
+vectors of dimension d = 1024, M = 32 query slots.
+
+- Offline catalog: `v_e = g_b(f(TTS(e)))`; an entity with several rendered names gets the mean of
+  its vectors, re-normalised.
+- Acoustic query: `Q(x) = g_q(f(x)) ∈ R^{M×d}`, each slot a softmax-weighted pooling of the frames.
+- Score: `s(x, e) = max_j <q_j(x), v_e>` (cosine, since both sides are unit vectors); every
+  eligible entry is scored (the whole catalog, or the official N-entry pool on LibriSpeech).
+- Retriever objective: `L = L_x→e + 0.5 L_e→x + 0.01 L_div + 2 L_dist` (§1).
+- Graph confidence: `conf(n) = exp(max{−20, (s(x, n) − s_max) / τ})`, τ = 0.05.
+- Coherence: `c(e) = Σ_{n ∈ L_N1 ∩ N(e), n ≠ e} conf(n) / sqrt(d_e d_n)`, `d_e = max(1, deg e)`.
+- Fusion: `r(e) = z(s(x, e)) + w z(c(e))`, w = 0.25, z the list-wise z-score (zero for a constant
+  vector); the k = 10 highest `r` form the final list; entries outside the acoustic top-N1 are
+  unreachable for this stage.
+
 ## 1. Retriever
 
 **Encoder.** The audio tower of the base (not Chat) `Qwen/Qwen-Audio` checkpoint, frozen. Features
@@ -67,7 +94,10 @@ neighbourhoods (an upper bound, not a deployable setting).
 
 Searched and rejected: breadth-first candidate expansion from confident seeds (780 configurations
 on the development set; best held-out +0.55 [−2.23, 3.29] vs plain, +0.83 vs shuffled;
-replication 0.00) and 1,536 reranker variants (dev winner fails held-out; the frozen setting is at
+the paper-draft expansion setting on the replication set 30.3 → 30.6, +0.3 [−1.5, 2.1]). On
+ContextASR-Bench only 4.8 % of catalog entities have usable Wikidata edges and expansion has no
+resolved effect. The dense stratum (at least three entities per utterance) has 152 utterances,
+49 for development and 103 held out; recall on it rises from 43 % at top-50 to 61 % at top-500 and 1,536 reranker variants (dev winner fails held-out; the frozen setting is at
 or near the optimum).
 
 Transcript level: decoding the exact reranked lists changes B-WER by 0.00 [0.00, 0.00] on the
@@ -75,7 +105,7 @@ held-out stratum and −0.11 [−0.47, +0.22] on the replication set; oracle lis
 −1.19. About 0.04–0.05 B-WER points per retrieval-recall point are available, so the retrieval
 gains are below transcript-level resolution.
 
-**Synthetic density study (Fig. 3).** 720 test passages per engine: 90 independent texts for each
+**Synthetic density study (Fig. 2).** 720 test passages per engine: 90 independent texts for each
 entity count (3, 5, 8, 12) and structure (star, chain, clique), rendered twice with two voices;
 2,000-entity catalogs with 20 decoy components; query speech from Kokoro (the catalog engine) and
 from Qwen3-TTS-1.7B-VoiceDesign (a different engine); the two Qwen3-TTS renderings of a text are
@@ -104,11 +134,44 @@ at least four letters with at most 20 occurrences in the training transcripts (4
 evaluation lists are never read.
 
 **Prompt templates** (`contextual_asr.prompt`), reproduced verbatim from the paper's decodes.
-The three backbones do not share one string: Kimi-Audio uses the LibriSpeech-360 template
-(instruction, bullet list, return-only line); Voxtral uses the same content with the sentence "The
-session vocabulary contains the following proper-name spellings"; Qwen-Audio, which is not a chat
-model, receives `Possible spellings: a; b. Use one only if it is spoken.` between the audio tag
-and its ASR prefix. Each adapter was trained and evaluated with its backbone's template.
+The three backbones share one content (an instruction to transcribe, the candidate spellings, a
+return-only line) in three renderings; each adapter was trained and evaluated with its backbone's
+rendering. With two candidates `Fauchelevent` and `Bouchon`:
+
+Kimi-Audio (also the text of the LibriSpeech-360 training data of every backbone):
+
+```
+Transcribe the audio in full. Return the complete spoken sentence exactly, with natural punctuation.
+
+If — and only if — a word you hear matches one of these names or rare terms, use its exact spelling. If an item below was not spoken, do not add it. When unsure, transcribe the word the way it sounds.
+- Fauchelevent
+- Bouchon
+
+Return only the complete transcript, nothing else.
+```
+
+Voxtral (text part of the user turn; the audio is the other part):
+
+```
+Transcribe the audio in full. Return the complete spoken sentence exactly, with natural punctuation.
+
+The session vocabulary contains the following proper-name spellings. If — and only if — a word you hear matches one of them, use its exact spelling. If a name below was not spoken, do not add it. When unsure, transcribe the word the way it sounds.
+- Fauchelevent
+- Bouchon
+
+Return only the complete transcript, nothing else.
+```
+
+Qwen-Audio (base model, not a chat model; one source string, the ASR task prefix follows):
+
+```
+<audio>{path}</audio>Possible spellings: Fauchelevent; Bouchon. Use one only if it is spoken. <|startoftranscript|><|en|><|transcribe|><|en|><|notimestamps|><|wo_itn|>
+```
+
+Without a list, Kimi and Voxtral receive the first and last sentences only, and Qwen-Audio the
+audio tag and the prefix. ContextASR-Bench decodes use the benchmark's own prompt family
+(`contextasr_prompt`: "Transcribe the English audio to text.", optionally the domain sentence and
+"It may contain the following words or phrases: …").
 
 **Wrong lists.** Another utterance's retrieved top-50, chosen by a stable offset so that none of
 the recipient's rare words is in it (`casr wrong-lists`; zero accidental overlap on both splits).
