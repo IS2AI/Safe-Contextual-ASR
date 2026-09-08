@@ -70,10 +70,10 @@ def train_kimi_adapter(
         for message in row["conversation"]:
             if message.get("message_type") == "audio" and "audio_tokens" not in message:
                 raise ValueError("manifest has no semantic audio tokens; run data.kimi.add_semantic_tokens first")
-    from ..decode.kimi_audio import language_model_without_flash_attention
+    from ..decode.kimi_audio import patch_rotary_embedding
 
-    with language_model_without_flash_attention():
-        net = AutoModelForCausalLM.from_pretrained(str(model), trust_remote_code=True, torch_dtype=torch.bfloat16, low_cpu_mem_usage=True)
+    net = AutoModelForCausalLM.from_pretrained(str(model), trust_remote_code=True, torch_dtype=torch.bfloat16, low_cpu_mem_usage=True)
+    patch_rotary_embedding(net)
     for parameter in net.parameters():
         parameter.requires_grad_(False)
     from ..decode.kimi_audio import ensure_generation_mixin

@@ -40,6 +40,8 @@ moonshotai/Kimi-Audio-7B-Instruct, plus a clone of the Kimi-Audio repository); s
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences. Kimi-Audio's inference code
 requires `flash-attn`, which needs a CUDA build matching your PyTorch: `pip install -e ".[kimi]"`
 (or a prebuilt wheel from the flash-attention releases) before using `--backbone kimi_audio`.
+Kimi-Audio's model code also predates Transformers 4.50; the runtime applies the two
+small compatibility fixes it needs (rotary-embedding indexing, generation mixin) automatically.
 
 ## Use it on your own audio and names
 

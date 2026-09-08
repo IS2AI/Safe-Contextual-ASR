@@ -16,27 +16,22 @@ import torch
 from ..prompt import kimi_prompt
 
 
-import contextlib
+def patch_rotary_embedding(model) -> None:
+    """Kimi-Audio's model code hands 2-D cos/sin tables and ``position_ids`` to Transformers'
+    ``apply_rotary_pos_emb`` and relies on the helper indexing the tables by position, which
+    Transformers stopped doing in 4.5x. Restore that behaviour for the model's module only."""
+    module = sys.modules[type(model).__module__]
+    original = getattr(module, "apply_rotary_pos_emb", None)
+    if original is None or getattr(original, "_contextual_asr_patched", False):
+        return
 
+    def apply_rotary_pos_emb(q, k, cos, sin, position_ids=None, unsqueeze_dim=1):
+        if position_ids is not None and cos.ndim == 2:
+            cos, sin = cos[position_ids], sin[position_ids]
+        return original(q, k, cos, sin, None, unsqueeze_dim)
 
-@contextlib.contextmanager
-def language_model_without_flash_attention():
-    """Load Kimi's language model on the standard attention path.
-
-    Kimi-Audio's Whisper tokenizer needs the ``flash_attn`` package, but its language-model code
-    switches to a flash-attention branch whenever the package is importable, and that branch is
-    incompatible with the rotary-embedding helper of Transformers >= 4.50 (the paper's decodes
-    used the standard path). Hide flash attention from the availability check while the model
-    module is imported and built; the tokenizer keeps using it.
-    """
-    import transformers.utils as utils
-
-    original = utils.is_flash_attn_2_available
-    utils.is_flash_attn_2_available = lambda *args, **kwargs: False
-    try:
-        yield
-    finally:
-        utils.is_flash_attn_2_available = original
+    apply_rotary_pos_emb._contextual_asr_patched = True
+    module.apply_rotary_pos_emb = apply_rotary_pos_emb
 
 
 def ensure_generation_mixin(model) -> None:
@@ -61,8 +56,8 @@ class KimiAudioRuntime:
         from kimia_infer.api.kimia import KimiAudio
 
         kimia_api.tqdm.tqdm = lambda iterable, *args, **kwargs: iterable  # no per-example progress bars
-        with language_model_without_flash_attention():
-            self.runtime = KimiAudio(self.model_name, load_detokenizer=False)
+        self.runtime = KimiAudio(self.model_name, load_detokenizer=False)
+        patch_rotary_embedding(self.runtime.alm)
         if adapter:
             from peft import PeftConfig, PeftModel
 
