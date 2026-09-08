@@ -9,13 +9,14 @@ LISTS="${LISTS:-data/is21_deep_bias}"; AUDIO="${AUDIO:-data/LibriSpeech}"
 QWEN="${QWEN:-models/Qwen-Audio}"; VOXTRAL="${VOXTRAL:-models/Voxtral-Small-24B-2507}"
 KIMI="${KIMI:-models/Kimi-Audio-7B-Instruct}"; KIMI_SOURCE="${KIMI_SOURCE:-models/Kimi-Audio}"
 CKPT="${CKPT:-checkpoints}"; OUT="${OUT:-runs/paper}"; DEVICE="${DEVICE:-cuda:0}"
+PY="${PYTHON:-python}"   # the interpreter of the environment where casr is installed
 BACKBONES="${BACKBONES:-qwen_audio kimi_audio voxtral}"
 mkdir -p "$OUT"
 
 model_of()   { case "$1" in qwen_audio) echo "$QWEN";; kimi_audio) echo "$KIMI";; voxtral) echo "$VOXTRAL";; esac; }
 adapter_of() { case "$1" in qwen_audio) echo "$CKPT/adapters/qwen_audio";; kimi_audio) echo "$CKPT/adapters/kimi_audio";; voxtral) echo "$CKPT/adapters/voxtral_librispeech360";; esac; }
 extra_of()   { case "$1" in kimi_audio) echo "--kimi-source $KIMI_SOURCE --max-new-tokens 256";; qwen_audio) echo "--max-new-tokens 128";; voxtral) echo "--batch-size 4";; esac; }
-score()      { casr score --results "$1/results.jsonl" --scorer "$LISTS/score.py" --reference "$LISTS/ref/$2.biasing_$3.tsv" --output "$1" >/dev/null; python -c "import json;d=json.load(open('$1/score.json'));print('  WER %.2f  U-WER %.2f  B-WER %.2f' % tuple(d[k]['error_rate_percent'] for k in ('WER','U-WER','B-WER')))"; }
+score()      { casr score --results "$1/results.jsonl" --scorer "$LISTS/score.py" --reference "$LISTS/ref/$2.biasing_$3.tsv" --output "$1" >/dev/null; $PY -c "import json;d=json.load(open('$1/score.json'));print('  WER %.2f  U-WER %.2f  B-WER %.2f' % tuple(d[k]['error_rate_percent'] for k in ('WER','U-WER','B-WER')))"; }
 
 echo "== manifests and query features"
 casr prepare-librispeech --lists "$LISTS" --audio-root "$AUDIO" --output "$OUT/manifests" >/dev/null
@@ -27,7 +28,7 @@ echo "== Table I retrieval: BiasRecall@50 expected tc 99.9/99.6/99.2/98.9, to 99
 for split in test-clean test-other; do for n in 100 500 1000 2000; do
   casr retrieve --query-features "$OUT/features_$split" --manifest "$OUT/manifests/${split}_n$n.jsonl" --catalog "$CKPT/librispeech_catalog" \
                 --checkpoint "$CKPT/retriever_librispeech.pt" --output "$OUT/retrieval_${split}_n$n" --top-k 50 --pools --device "$DEVICE" --queries-cache "$OUT/queries_$split.npy" >/dev/null
-  python -c "import json;print('  $split N=$n BiasRecall@50 %.4f' % json.load(open('$OUT/retrieval_${split}_n$n/summary.json'))['metrics']['$split']['BiasRecall@50'])"
+  $PY -c "import json;print('  $split N=$n BiasRecall@50 %.4f' % json.load(open('$OUT/retrieval_${split}_n$n/summary.json'))['metrics']['$split']['BiasRecall@50'])"
 done; done
 
 echo "== Table I decodes, retrieved top-50 (expected B-WER: Qwen tc 1.86/2.12/2.33/2.26 to 5.50/6.04/6.36/6.64; Kimi tc 1.23/1.35/1.58/1.61 to 2.82/3.33/3.72/4.21; Voxtral tc 0.64/0.71/0.97/1.04 to 1.93/2.47/2.82/2.88)"
@@ -62,7 +63,7 @@ done; done
 echo "== Table IV: graph rerank (expected held-out per-mention Recall@10 25.41 / 28.73 / 25.14)"
 casr rerank --retrieval "$CKPT/spoken_wikipedia/retrieval_top500.jsonl" --graph "$CKPT/spoken_wikipedia/wikidata_neighbors.jsonl" --output "$OUT/swc_real.jsonl" --n1 500 --top-k 10 >/dev/null
 casr rerank --retrieval "$CKPT/spoken_wikipedia/retrieval_top500.jsonl" --graph "$CKPT/spoken_wikipedia/wikidata_neighbors.jsonl" --output "$OUT/swc_shuffled.jsonl" --n1 500 --top-k 10 --shuffled >/dev/null
-python - "$CKPT" "$OUT" <<'EOF'
+$PY - "$CKPT" "$OUT" <<'EOF'
 import json, sys
 from contextual_asr.rerank import paired_bootstrap, per_mention_recall
 ckpt, out = sys.argv[1:3]

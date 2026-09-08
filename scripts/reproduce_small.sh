@@ -12,6 +12,7 @@ QWEN="${QWEN:-models/Qwen-Audio}"
 CKPT="${CKPT:-checkpoints}"
 OUT="${OUT:-runs/small}"
 DEVICE="${DEVICE:-cuda:0}"
+PY="${PYTHON:-python}"   # the interpreter of the environment where casr is installed
 mkdir -p "$OUT"
 fail=0
 
@@ -20,8 +21,8 @@ casr prepare-librispeech --lists "$LISTS" --audio-root "$AUDIO" --output "$OUT/m
 casr extract-features --manifest "$OUT/manifests/test-other_n2000.jsonl" --output "$OUT/features_test_other" --qwen-audio "$QWEN" --device "$DEVICE"
 casr retrieve --query-features "$OUT/features_test_other" --catalog "$CKPT/librispeech_catalog" --checkpoint "$CKPT/retriever_librispeech.pt" \
               --output "$OUT/retrieval_test_other" --top-k 50 --pools --device "$DEVICE"
-recall=$(python -c "import json;print(json.load(open('$OUT/retrieval_test_other/summary.json'))['metrics']['test-other']['BiasRecall@50'])")
-python - "$recall" <<'EOF' || fail=1
+recall=$($PY -c "import json;print(json.load(open('$OUT/retrieval_test_other/summary.json'))['metrics']['test-other']['BiasRecall@50'])")
+$PY - "$recall" <<'EOF' || fail=1
 import sys; v=float(sys.argv[1]); ok=abs(v-0.9792)<0.0015; print(f"BiasRecall@50 test-other: {v:.4f}  expected 0.9792  {'PASS' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 EOF
 
@@ -29,14 +30,14 @@ echo "== 2/3 decode 200 utterances with Qwen-Audio + adapter, retrieved top-50, 
 casr decode --backbone qwen_audio --model "$QWEN" --adapter "$CKPT/adapters/qwen_audio" --manifest "$OUT/manifests/test-other_n2000.jsonl" \
             --retrieval "$OUT/retrieval_test_other/retrieval.jsonl" --top-k 50 --output "$OUT/decode_qwen_200" --limit 200 --max-new-tokens 128 --device "$DEVICE"
 casr score --results "$OUT/decode_qwen_200/results.jsonl" --scorer "$LISTS/score.py" --reference "$LISTS/ref/test-other.biasing_2000.tsv" --output "$OUT/decode_qwen_200" --lenient
-bwer=$(python -c "import json;print(json.load(open('$OUT/decode_qwen_200/score.json'))['B-WER']['error_rate_percent'])")
-python - "$bwer" <<'EOF' || fail=1
+bwer=$($PY -c "import json;print(json.load(open('$OUT/decode_qwen_200/score.json'))['B-WER']['error_rate_percent'])")
+$PY - "$bwer" <<'EOF' || fail=1
 import sys; v=float(sys.argv[1]); ok=abs(v-6.64)<2.0; print(f"B-WER (200 utterances): {v:.2f}  full-set value 6.64, tolerance 2.0  {'PASS' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 EOF
 
 echo "== 3/3 graph rerank on the released Spoken Wikipedia rankings (CPU)"
 casr rerank --retrieval "$CKPT/spoken_wikipedia/retrieval_top500.jsonl" --graph "$CKPT/spoken_wikipedia/wikidata_neighbors.jsonl" --output "$OUT/swc_rerank.jsonl" --n1 500 --top-k 10
-python - "$CKPT" "$OUT" <<'EOF' || fail=1
+$PY - "$CKPT" "$OUT" <<'EOF' || fail=1
 import json, sys
 from contextual_asr.rerank import per_mention_recall
 ckpt, out = sys.argv[1:3]
