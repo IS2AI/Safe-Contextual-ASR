@@ -28,11 +28,11 @@ reproduction command in [docs/RESULTS.md](docs/RESULTS.md).
 ## Install
 
 ```bash
-git clone https://github.com/<org>/contextual-asr.git && cd contextual-asr
+git clone https://github.com/IS2AI/Safe-Contextual-ASR.git && cd Safe-Contextual-ASR
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[speech,tts,dev]"          # add ,train for training the heads and adapters
 pytest -q tests                              # CPU tests, a few seconds
-bash scripts/download_models.sh              # backbones from their model cards; our weights, catalog and graph from the hub
+bash scripts/download_models.sh              # backbones from their model cards; our weights, catalog and graph from huggingface.co/issai/Safe-Contextual-ASR
 ```
 
 Python 3.10+, PyTorch 2.2+, CUDA for anything that touches a model. The backbones come from

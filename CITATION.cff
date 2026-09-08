@@ -1,9 +1,9 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite the paper below."
-title: "Contextual ASR: context-robust biasing for speech LLMs"
+title: "Safe-Contextual-ASR: context-robust biasing for speech LLMs"
 type: software
 license: Apache-2.0
-repository-code: "https://github.com/<org>/contextual-asr"
+repository-code: "https://github.com/IS2AI/Safe-Contextual-ASR"
 authors:
   - family-names: "<to be added>"
     given-names: "<to be added>"

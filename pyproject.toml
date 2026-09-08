@@ -34,6 +34,10 @@ kimi = ["flash-attn>=2.5", "loguru"]  # Kimi-Audio's inference code needs flash-
 train = ["pyarrow>=15", "jellyfish>=1.0"]
 dev = ["pytest>=8"]
 
+[project.urls]
+Repository = "https://github.com/IS2AI/Safe-Contextual-ASR"
+Weights = "https://huggingface.co/issai/Safe-Contextual-ASR"
+
 [project.scripts]
 casr = "contextual_asr.cli:main"
 
