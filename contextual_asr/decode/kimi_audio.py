@@ -40,10 +40,14 @@ class KimiAudioRuntime:
         kimia_api.tqdm.tqdm = lambda iterable, *args, **kwargs: iterable  # no per-example progress bars
         self.runtime = KimiAudio(self.model_name, load_detokenizer=False)
         if adapter:
-            from peft import PeftModel
+            from peft import PeftConfig, PeftModel
 
-            ensure_generation_mixin(self.runtime.alm)
-            self.runtime.alm = PeftModel.from_pretrained(self.runtime.alm, str(adapter)).eval()
+            # A task-agnostic PeftModel forwards every argument untouched to Kimi's own forward,
+            # which its decoding loop drives directly (the causal-LM wrapper of recent PEFT
+            # versions rewrites position and cache arguments and breaks that loop).
+            config = PeftConfig.from_pretrained(str(adapter))
+            config.task_type = None
+            self.runtime.alm = PeftModel.from_pretrained(self.runtime.alm, str(adapter), config=config).eval()
 
     def transcribe(self, path: Path, names: list[str]) -> tuple[str, int, float]:
         prompt = kimi_prompt(names)
