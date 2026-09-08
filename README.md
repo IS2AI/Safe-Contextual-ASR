@@ -37,7 +37,9 @@ bash scripts/download_models.sh              # backbones from their model cards;
 Python 3.10+, PyTorch 2.2+, CUDA for anything that touches a model. The backbones come from
 their own model cards (Qwen/Qwen-Audio, mistralai/Voxtral-Small-24B-2507,
 moonshotai/Kimi-Audio-7B-Instruct, plus a clone of the Kimi-Audio repository); see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences. Kimi-Audio's inference code
+requires `flash-attn`, which needs a CUDA build matching your PyTorch: `pip install -e ".[kimi]"`
+(or a prebuilt wheel from the flash-attention releases) before using `--backbone kimi_audio`.
 
 ## Use it on your own audio and names
 
