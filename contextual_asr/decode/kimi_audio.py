@@ -16,6 +16,29 @@ import torch
 from ..prompt import kimi_prompt
 
 
+import contextlib
+
+
+@contextlib.contextmanager
+def language_model_without_flash_attention():
+    """Load Kimi's language model on the standard attention path.
+
+    Kimi-Audio's Whisper tokenizer needs the ``flash_attn`` package, but its language-model code
+    switches to a flash-attention branch whenever the package is importable, and that branch is
+    incompatible with the rotary-embedding helper of Transformers >= 4.50 (the paper's decodes
+    used the standard path). Hide flash attention from the availability check while the model
+    module is imported and built; the tokenizer keeps using it.
+    """
+    import transformers.utils as utils
+
+    original = utils.is_flash_attn_2_available
+    utils.is_flash_attn_2_available = lambda *args, **kwargs: False
+    try:
+        yield
+    finally:
+        utils.is_flash_attn_2_available = original
+
+
 def ensure_generation_mixin(model) -> None:
     """Kimi-Audio's model class predates Transformers 4.50, where ``PreTrainedModel`` stopped
     inheriting ``GenerationMixin``; PEFT expects the mixin's methods on the base model. Kimi's own
@@ -38,7 +61,8 @@ class KimiAudioRuntime:
         from kimia_infer.api.kimia import KimiAudio
 
         kimia_api.tqdm.tqdm = lambda iterable, *args, **kwargs: iterable  # no per-example progress bars
-        self.runtime = KimiAudio(self.model_name, load_detokenizer=False)
+        with language_model_without_flash_attention():
+            self.runtime = KimiAudio(self.model_name, load_detokenizer=False)
         if adapter:
             from peft import PeftConfig, PeftModel
 
