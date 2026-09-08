@@ -3,7 +3,7 @@
 Nothing here is redistributed. Paths below are the defaults of `scripts/reproduce_*.sh`; every
 command takes them as arguments if you keep data elsewhere.
 
-## LibriSpeech test sets (Tables I, II, V; Fig. 2)
+## LibriSpeech test sets (Tables I, II; list-size sweep and timings of docs/RESULTS.md Part B)
 
 ```
 data/LibriSpeech/test-clean/<speaker>/<chapter>/<utt>.flac     2,620 utterances
@@ -56,15 +56,17 @@ The Spoken Wikipedia retrieval rankings and annotations used by Table IV are rel
 need no corpus download. Re-running retrieval on the 450 test utterances needs the Spoken
 Wikipedia Corpus English 2.0 (https://nats.gitlab.io/swc/, CC BY-SA); the segment list is in
 `checkpoints/spoken_wikipedia/annotations.jsonl` (`example_id` encodes article and segment).
-Earnings-22 (https://github.com/revdotcom/speech-datasets, CC BY-SA) needs the 771-utterance
-test manifest with per-session catalogs, released alongside the Spoken Wikipedia files as
-`checkpoints/earnings22/`; see docs/DETAILS.md for how the sessions and catalogs were built.
+Earnings-22 (https://github.com/revdotcom/speech-datasets, CC BY-SA): the 771-utterance test
+manifest and the per-session catalogs behind the Table III row are derived session lists whose
+redistribution is still being checked; they are not part of this release yet, so that row is
+the one result the hub files do not reproduce. `docs/DETAILS.md` describes how the sessions and
+catalogs were built.
 
 ## Training data
 
 * Adapters (matched recipe): LibriSpeech train-clean-360 as Parquet
-  (`huggingface-cli download --repo-type dataset openslr/librispeech_asr` or the OpenSLR
-  archive converted with `datasets`), 104,014 rows; `casr prepare-adapter-data` writes 98,639
+  (the `openslr/librispeech_asr` dataset on the hub, or the OpenSLR archive converted with
+  `datasets`), 104,014 rows; `casr prepare-adapter-data` writes 98,639
   usable rows (speaker-disjoint training and validation are handled by the trainer).
 * Retriever (LibriSpeech head): train-clean-100, train-clean-360 and train-other-500 as Parquet;
   `casr prepare-retriever-data` keeps the 243,153 utterances that contain at least one rare word
