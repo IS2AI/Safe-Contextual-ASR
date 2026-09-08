@@ -80,14 +80,13 @@ Top-50 lists add 13–40 ms of decoding time. Decoder times come from `seconds` 
 
 ## Fig. 2: decoder list size (N = 2000, retrieved lists)
 
-Test-other B-WER for k = 0, 5, 10, 20, 30, 50, 80, 120 (Qwen-Audio 18.22, 7.37, 6.58, 6.45, 6.57, 6.64, 7.13, 8.24; Kimi-Audio
-11.79, 4.66, 4.26, 4.18, 4.25, 4.21, 4.39, 4.46; Voxtral off-domain 14.82, 6.10, 5.62, 5.44, 5.35, 5.31, 5.23, 5.30). Command: `casr decode --top-k <k>`.
+Test-other B-WER for k = 0, 5, 10, 20, 30, 50, 80, 120 with retrieved lists: Qwen-Audio 18.22, 7.29, 6.39, 6.30, 6.43, 6.64, 7.20, 8.07; Kimi-Audio 11.79, 4.71, 4.22, 4.00, 4.15, 4.21, 4.32, 4.19; Voxtral (off-domain adapter) 14.84, 6.24, 5.59, 5.61, 5.61, 5.33, 5.35, 5.33. Command: `casr decode --top-k <k>`.
 Prompt tokens fall by 60 / 58 / 38 % (Kimi / Voxtral / Qwen) from k = 50 to k = 10.
 
 ## Fig. 3: synthetic density study
 
 Recall@50 gain over acoustic ranking at 3 / 5 / 8 / 12 graph-connected entities per passage,
-Kokoro query speech: +1.5 / +5.1 / +8.1 / +10.8; Qwen3-TTS query speech: +3.5 / +8.9 / +7.5 / +10.2;
+Kokoro query speech: +1.5 / +5.1 / +8.2 / +10.9; Qwen3-TTS query speech: +3.5 / +8.9 / +7.5 / +10.2;
 controls (shuffled graph, random-pairing passages) within ±1 of zero. The synthetic passages and
 their renderings are described in docs/DETAILS.md; the plotted values are in
 `docs/figure_data/` of the paper package.
