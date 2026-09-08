@@ -1,0 +1,7 @@
+{
+  "_comment": "LibriSpeech head of the paper: 243,153 train-960 queries, catalog of 209,361 rendered words; initialised from the 16-slot pilot (checkpoints/retriever_librispeech_pilot16.pt).",
+  "epochs": 5, "batch_size": 128, "shuffle_mode": "block", "lr": 5e-05, "weight_decay": 0.0001, "warmup_ratio": 0.05,
+  "query_slots": 32, "hidden_dim": 1024, "output_dim": 1024, "dropout": 0.1, "initial_temperature": 0.007,
+  "symmetric_weight": 0.5, "slot_diversity_weight": 0.01, "distinct_slot_weight": 2.0, "negative_ratio": 1.0,
+  "slot_expansion_noise": 0.01, "seed": 20260814, "selection_metric": "BiasRecall@50"
+}

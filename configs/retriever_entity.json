@@ -1,0 +1,7 @@
+{
+  "_comment": "Entity head of the paper (Earnings-22, Spoken Wikipedia, ContextASR): 37,747 queries over 17,208 entities, trained from scratch.",
+  "epochs": 8, "batch_size": 96, "shuffle_mode": "random", "lr": 5e-05, "weight_decay": 0.0001, "warmup_ratio": 0.0,
+  "query_slots": 32, "hidden_dim": 1024, "output_dim": 1024, "dropout": 0.1, "initial_temperature": 0.07,
+  "symmetric_weight": 0.5, "slot_diversity_weight": 0.01, "distinct_slot_weight": 2.0, "negative_ratio": 1.0,
+  "seed": 20260701, "selection_metric": "BiasRecall@50"
+}

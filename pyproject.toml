@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "contextual-asr"
+version = "0.1.0"
+description = "Context-robust biasing for speech LLMs: acoustic entity retrieval, optional knowledge-graph reranking, and rank-16 decoder adapters."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+dependencies = [
+  "numpy>=1.26",
+  "torch>=2.2",
+  "soundfile>=0.12",
+  "safetensors>=0.4",
+  "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+speech = [
+  "transformers>=4.57,<5",
+  "peft>=0.13",
+  "accelerate>=0.30",
+  "torchaudio>=2.2",
+  "mistral-common[audio]>=1.8",
+  "librosa>=0.10",
+  "transformers-stream-generator>=0.0.5",
+  "tiktoken",
+  "einops",
+]
+tts = ["kokoro>=0.9.4", "misaki>=0.9.4"]
+kimi = ["flash-attn>=2.5", "loguru"]  # Kimi-Audio's inference code needs flash-attn; see README
+train = ["pyarrow>=15", "jellyfish>=1.0"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+casr = "contextual_asr.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["contextual_asr*"]

@@ -1,0 +1,2 @@
+{"_comment": "Coherence rerank of the paper: acoustic top-500, tau 0.05, weight 0.25, output top-10; controls = degree-preserving shuffle (seed 20260820) and random-pairing passages.",
+ "n1": 500, "tau": 0.05, "weight": 0.25, "top_k": 10, "shuffle_seed": 20260820}

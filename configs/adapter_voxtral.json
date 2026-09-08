@@ -1,0 +1,3 @@
+{"_comment": "Both Voxtral adapters: rank 16, alpha 32, dropout 0.05, one epoch, lr 1e-4, 8 examples per optimiser step, cosine with 3% warm-up.",
+ "epochs": 1, "learning_rate": 0.0001, "weight_decay": 0.01, "warmup_ratio": 0.03, "gradient_accumulation": 8, "max_grad_norm": 1.0,
+ "lora_rank": 16, "lora_alpha": 32, "lora_dropout": 0.05, "seed": 7}
