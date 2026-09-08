@@ -30,12 +30,13 @@ reproduction command in [docs/RESULTS.md](docs/RESULTS.md).
 ```bash
 git clone https://github.com/IS2AI/Safe-Contextual-ASR.git && cd Safe-Contextual-ASR
 python -m venv .venv && source .venv/bin/activate
+pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124   # the CUDA build your driver supports (nvidia-smi); see pytorch.org
 pip install -e ".[speech,tts,dev]"          # add ,train for training the heads and adapters
 pytest -q tests                              # CPU tests, a few seconds
 bash scripts/download_models.sh              # backbones from their model cards; our weights, catalog and graph from huggingface.co/issai/Safe-Contextual-ASR
 ```
 
-Python 3.10+, PyTorch 2.2+, CUDA for anything that touches a model. The backbones come from
+Python 3.10+, PyTorch 2.2+ (install it first, from the wheel index matching your CUDA driver: a plain `pip install torch` picks the newest CUDA build, which an older driver rejects at run time), CUDA for anything that touches a model. The backbones come from
 their own model cards (Qwen/Qwen-Audio, mistralai/Voxtral-Small-24B-2507,
 moonshotai/Kimi-Audio-7B-Instruct, plus a clone of the Kimi-Audio repository); see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licences. Kimi-Audio's inference code

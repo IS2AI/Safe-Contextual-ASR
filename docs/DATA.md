@@ -11,7 +11,7 @@ data/LibriSpeech/test-other/<speaker>/<chapter>/<utt>.flac     2,939 utterances
 ```
 Source: https://www.openslr.org/12 (`test-clean.tar.gz`, `test-other.tar.gz`), extracted so that
 the `LibriSpeech/` directory of each archive becomes `data/LibriSpeech/`. MD5 of the archives as
-published by OpenSLR: test-clean `32fa31d27d2e1cad72775fee3c4d1cf1`, test-other
+published by OpenSLR: test-clean `32fa31d27d2e1cad72775fee3f4849a9`, test-other
 `fb5a50374b501bb3bac4815ee91d3135`.
 
 ## Biasing lists and scorer (Le et al., 2021)

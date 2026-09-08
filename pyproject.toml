@@ -28,6 +28,7 @@ speech = [
   "transformers-stream-generator>=0.0.5",
   "tiktoken",
   "einops",
+  "matplotlib",   # imported by Qwen-Audio's remote tokenizer code
 ]
 tts = ["kokoro>=0.9.4", "misaki>=0.9.4"]
 kimi = ["flash-attn>=2.5", "loguru"]  # Kimi-Audio's inference code needs flash-attn; see README
