@@ -16,6 +16,16 @@ import torch
 from ..prompt import kimi_prompt
 
 
+def ensure_generation_mixin(model) -> None:
+    """Kimi-Audio's model class predates Transformers 4.50, where ``PreTrainedModel`` stopped
+    inheriting ``GenerationMixin``; PEFT expects the mixin's methods on the base model. Kimi's own
+    decoding loop does not use them, so mixing the class in is enough."""
+    from transformers import GenerationMixin
+
+    if not hasattr(type(model), "prepare_inputs_for_generation"):
+        model.__class__ = type(type(model).__name__, (type(model), GenerationMixin), {})
+
+
 class KimiAudioRuntime:
     def __init__(self, model: str | Path, device: str = "cuda:0", max_new_tokens: int = 256, adapter: str | Path | None = None, *, source: str | Path) -> None:
         self.model_name = str(model)
@@ -32,6 +42,7 @@ class KimiAudioRuntime:
         if adapter:
             from peft import PeftModel
 
+            ensure_generation_mixin(self.runtime.alm)
             self.runtime.alm = PeftModel.from_pretrained(self.runtime.alm, str(adapter)).eval()
 
     def transcribe(self, path: Path, names: list[str]) -> tuple[str, int, float]:

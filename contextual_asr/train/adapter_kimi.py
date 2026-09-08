@@ -73,6 +73,9 @@ def train_kimi_adapter(
     net = AutoModelForCausalLM.from_pretrained(str(model), trust_remote_code=True, torch_dtype=torch.bfloat16, low_cpu_mem_usage=True)
     for parameter in net.parameters():
         parameter.requires_grad_(False)
+    from ..decode.kimi_audio import ensure_generation_mixin
+
+    ensure_generation_mixin(net)
     net = get_peft_model(net, LoraConfig(r=lora_rank, lora_alpha=lora_alpha, lora_dropout=lora_dropout, bias="none", task_type="CAUSAL_LM", target_modules=TARGET_REGEX))
     net.to(device_t)
     net.config.use_cache = False
