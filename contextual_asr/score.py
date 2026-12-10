@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -54,6 +55,13 @@ def guard_repetition_loop(text: str, *, min_repeated_tokens: int = 12, min_occur
 
 
 # --------------------------------------------------------------------------- is21 scorer
+def unspoken_list_word_count(reference: str, hypothesis: str, names: list[str]) -> int:
+    """Count excess occurrences of prompted words in a normalized LibriSpeech hypothesis."""
+    spoken = Counter(reference.split())
+    written = Counter(hypothesis.split())
+    return sum(max(0, written[word] - spoken[word]) for word in {name.casefold() for name in names})
+
+
 _SCORE_LINE = re.compile(r"^(WER|U-WER|B-WER): error_rate=([^,]+), ref_words=(\d+), subs=(\d+), ins=(\d+), dels=(\d+)$")
 
 

@@ -10,6 +10,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -69,16 +70,19 @@ def cmd_retrieve(args) -> None:
     catalog = Catalog.load(args.catalog)
     store = FeatureStore(args.query_features)
     rows = list(range(len(store)))
-    if args.queries is None:
-        queries = np.load(args.queries_cache, mmap_mode="r") if args.queries_cache else None
+    cache = Path(args.queries_cache) if args.queries_cache else None
+    if args.queries is None and cache is not None and cache.is_file():
+        queries = np.load(cache, mmap_mode="r")
     else:
-        queries = None
-    if queries is None:
         heads = RetrieverHeads.from_checkpoint(args.checkpoint, map_location=device)
         heads.to(device)
         queries = encode(heads.query, store, rows, device, args.encode_batch_size, progress=True)
-        if args.queries_cache:
-            np.save(args.queries_cache, queries)
+        if cache is not None:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=cache.parent) as temporary:
+                saved = Path(temporary) / "queries.npy"
+                np.save(saved, queries)
+                saved.replace(cache)
     metadata = store.metadata
     if args.manifest:  # pools and gold words from the manifest, joined on example_id
         by_id = {str(row["example_id"]): row for row in read_jsonl(args.manifest)}
@@ -160,13 +164,26 @@ def cmd_decode(args) -> None:
 
 
 def cmd_score(args) -> None:
-    from .score import score_is21
+    from .data.librispeech import read_reference
+    from .score import score_is21, unspoken_list_word_count
 
     rows = read_jsonl(args.results)
     hypotheses = {r["example_id"]: r["normalized_hypothesis"] for r in rows}
+    if args.count_list_words:
+        if len(rows) != len(hypotheses):
+            raise ValueError("duplicate utterance IDs in the decode results")
+        references = {r["utterance_id"]: r["reference_text"] for r in read_reference(Path(args.reference))}
+        total = sum(
+            unspoken_list_word_count(references[r["example_id"]], r["normalized_hypothesis"], r["names"])
+            for r in rows
+        )
     metrics = score_is21(args.scorer, args.reference, hypotheses, args.output, lenient=args.lenient)
+    display = {k: v["error_rate_percent"] for k, v in metrics.items()}
+    if args.count_list_words:
+        metrics["unspoken_list_words"] = total
+        display["unspoken_list_words"] = total
     write_json(Path(args.output) / "score.json", metrics)
-    _print({k: v["error_rate_percent"] for k, v in metrics.items()})
+    _print(display)
 
 
 def cmd_contextasr(args) -> None:
@@ -191,7 +208,7 @@ def cmd_train_retriever(args) -> None:
 def cmd_prepare_adapter_data(args) -> None:
     from .data.adapter_data import prepare_adapter_data
 
-    _print(prepare_adapter_data(args.parquet_dir, args.output, limit=args.limit))
+    _print(prepare_adapter_data(args.parquet_dir, args.output, limit=args.limit, paper_recipe=args.paper_recipe))
 
 
 def cmd_prepare_retriever_data(args) -> None:
@@ -337,6 +354,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--reference", required=True, help="is21_deep_bias/ref/<split>.biasing_<N>.tsv")
     p.add_argument("--output", required=True)
     p.add_argument("--lenient", action="store_true", help="allow scoring a subset")
+    p.add_argument("--count-list-words", action="store_true", help="also count unspoken words from the lists actually prompted (Table II)")
     p.set_defaults(func=cmd_score)
 
     p = sub.add_parser("contextasr", help="ContextASR-Bench Speech-EN with Voxtral")
@@ -373,9 +391,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--output", required=True)
     p.set_defaults(func=cmd_prepare_retriever_data)
 
-    p = sub.add_parser("prepare-adapter-data", help="four-condition adapter data from LibriSpeech-360")
+    p = sub.add_parser("prepare-adapter-data", help="mixed-list or correct-list adapter data from LibriSpeech-360")
     p.add_argument("--parquet-dir", required=True)
     p.add_argument("--output", required=True)
+    p.add_argument("--paper-recipe", choices=("LoRA-M", "LoRA-C"), help="use the paper's training speakers and 20–80 candidate lists")
     p.add_argument("--limit", type=int)
     p.set_defaults(func=cmd_prepare_adapter_data)
 

@@ -1,17 +1,32 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite the paper below."
-title: "Safe-Contextual-ASR: context-robust biasing for speech LLMs"
+title: "Context-Robust Biasing for Speech LLMs with Acoustic Entity Retrieval"
 type: software
 license: Apache-2.0
 repository-code: "https://github.com/IS2AI/Safe-Contextual-ASR"
 authors:
-  - family-names: "<to be added>"
-    given-names: "<to be added>"
+  - family-names: Aikyn
+    given-names: Nartay
+  - family-names: Meiramov
+    given-names: Rakhat
+  - family-names: Baisalova
+    given-names: Raushan
+  - family-names: Chen
+    given-names: Helen
+  - family-names: Varol
+    given-names: Huseyin Atakan
 preferred-citation:
-  type: article
-  title: "Context-Robust Biasing for Speech LLMs with Acoustic Entity Retrieval and Knowledge-Graph Reranking"
-  journal: "IEEE Signal Processing Letters (submitted)"
+  type: unpublished
+  title: "Context-Robust Biasing for Speech LLMs with Acoustic Entity Retrieval"
   year: 2026
   authors:
-    - family-names: "<to be added>"
-      given-names: "<to be added>"
+    - family-names: Aikyn
+      given-names: Nartay
+    - family-names: Meiramov
+      given-names: Rakhat
+    - family-names: Baisalova
+      given-names: Raushan
+    - family-names: Chen
+      given-names: Helen
+    - family-names: Varol
+      given-names: Huseyin Atakan

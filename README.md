@@ -1,7 +1,9 @@
 # Contextual ASR: context-robust biasing for speech LLMs
 
 Code, weights and data recipes for **Context-Robust Biasing for Speech LLMs with Acoustic
-Entity Retrieval and Knowledge-Graph Reranking** (IEEE Signal Processing Letters, submitted).
+Entity Retrieval**.
+
+[Paper (PDF)](docs/paper.pdf) · [Model weights, catalog and graph](https://huggingface.co/issai/Safe-Contextual-ASR)
 
 A speech LLM can be biased toward names and rare words written into its prompt, but only if the
 right terms are selected from a large catalog and a wrong or missing list does not damage the
@@ -15,15 +17,18 @@ transcript. This package does both:
    coherence of candidates in a public one-hop Wikidata graph.
 3. **Context-robust decoding.** The selected names go into the prompt of a speech LLM
    (Qwen-Audio, Voxtral-Small-24B, or Kimi-Audio-7B-Instruct) that also receives the audio. A
-   rank-16 LoRA adapter per backbone, trained on correct, absent, wrong and confusable lists,
-   makes the decoder use a good list and ignore a bad one. One greedy pass; no per-entity
-   parameters.
+   rank-16 LoRA adapter learns from correct, absent, wrong and confusable lists. Decoding uses
+   a single greedy pass.
 
-On the official LibriSpeech biasing protocol the system reaches biased-word error rates of
-1.04 % (test-clean) and 2.88 % (test-other) with 2,000 candidates; a wrong list costs at most
-0.33 B-WER points and no list costs at most 0.18 WER points relative to the unadapted model.
-Every table of the letter, and every result it only summarises in prose, is listed with its
-reproduction command in [docs/RESULTS.md](docs/RESULTS.md).
+On the official LibriSpeech biasing protocol with 2,000 candidates, Voxtral reaches biased-word
+error rates (B-WER) of 1.04% on test-clean and 2.88% on test-other. Across three speech LLMs,
+retrieved lists reduce test-other B-WER by 64–82% relative to the same mixed-list adapter
+without a list. A wrong list raises B-WER by at most 0.33 percentage points over no-list decoding.
+With no list, adaptation raises overall word error rate by at most 0.18 points over the base model.
+
+On 103 held-out Spoken Wikipedia utterances containing at least three entities each, graph
+reranking raises per-mention Recall@10 from 25.4% to 28.7% (+3.3 points).
+[Tables, confidence intervals and reproduction commands](docs/RESULTS.md)
 
 ## Install
 
@@ -70,7 +75,7 @@ graph). Use `checkpoints/retriever_librispeech.pt` for LibriSpeech-style rare wo
 
 ```bash
 bash scripts/reproduce_small.sh     # 30 min on one GPU: retrieval, one decode cell, the graph rerank; pass/fail with tolerances
-bash scripts/reproduce_paper.sh     # every LibriSpeech cell of Tables I–II, the list-size sweep, Table IV and the timings, with expected values
+bash scripts/reproduce_paper.sh     # Tables I–II, the test-other list-size sweep and the held-out Table IV row
 ```
 
 Data: LibriSpeech test sets (OpenSLR 12), the official biasing lists
@@ -81,7 +86,7 @@ checksum. Nothing is redistributed that its licence does not allow.
 ## Train your own
 
 ```bash
-casr prepare-adapter-data --parquet-dir data/librispeech/train.clean.360 --output data/adapter_ls360
+casr prepare-adapter-data --parquet-dir data/librispeech/train.clean.360 --paper-recipe LoRA-M --output data/adapter_ls360
 casr train-adapter --backbone voxtral --manifest data/adapter_ls360/train.jsonl \
                    --model mistralai/Voxtral-Small-24B-2507 --config configs/adapter_voxtral.json --output runs/adapter_voxtral
 
@@ -93,8 +98,12 @@ casr train-retriever --query-features features/queries --entry-features features
                      --config configs/retriever_librispeech.json --init-checkpoint checkpoints/retriever_librispeech_pilot16.pt --output runs/retriever
 ```
 
-`configs/` holds every hyperparameter of the released heads and adapters;
-[docs/DETAILS.md](docs/DETAILS.md) explains each choice.
+For the correct-list comparison, use `--paper-recipe LoRA-C` and a separate output directory.
+Both recipes use the same 98,639 training utterances. For Kimi, run `casr kimi-data` on the
+chosen manifest before `casr train-adapter`. To include LoRA-C in the Table II reproduction,
+set `LORA_C_DIR` to the directory containing the three training outputs
+(`qwen_audio/adapter`, `kimi_audio/adapter`, `voxtral/adapter`). Training settings and prompts
+are in [docs/DETAILS.md](docs/DETAILS.md).
 
 ## What the letter leaves to this repository
 

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Every LibriSpeech cell of Tables I and II, the list-size sweep (docs/RESULTS.md B.1), the Table IV
-# rows and the per-utterance timings (B.2), in order. Expected values are printed next to each
-# step. Full runs take about 40 GPU-hours on one H100 (most of it Voxtral decoding); set BACKBONES
-# to a subset to shorten. Table III's transfer rows need the corpora described in docs/DATA.md.
+# Run Tables I–II on LibriSpeech, the test-other list-size sweep, and the held-out row of Table IV.
+# Set BACKBONES to a subset to shorten the run. For the Table II LoRA-C rows, supply the three
+# training output directories under LORA_C_DIR (see README). Timing and transfer data are in docs/RESULTS.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LISTS="${LISTS:-data/is21_deep_bias}"; AUDIO="${AUDIO:-data/LibriSpeech}"
@@ -16,7 +15,19 @@ mkdir -p "$OUT"
 model_of()   { case "$1" in qwen_audio) echo "$QWEN";; kimi_audio) echo "$KIMI";; voxtral) echo "$VOXTRAL";; esac; }
 adapter_of() { case "$1" in qwen_audio) echo "$CKPT/adapters/qwen_audio";; kimi_audio) echo "$CKPT/adapters/kimi_audio";; voxtral) echo "$CKPT/adapters/voxtral_librispeech360";; esac; }
 extra_of()   { case "$1" in kimi_audio) echo "--kimi-source $KIMI_SOURCE --max-new-tokens 256";; qwen_audio) echo "--max-new-tokens 128";; voxtral) echo "--batch-size 4";; esac; }
-score()      { casr score --results "$1/results.jsonl" --scorer "$LISTS/score.py" --reference "$LISTS/ref/$2.biasing_$3.tsv" --output "$1" >/dev/null; $PY -c "import json;d=json.load(open('$1/score.json'));print('  WER %.2f  U-WER %.2f  B-WER %.2f' % tuple(d[k]['error_rate_percent'] for k in ('WER','U-WER','B-WER')))"; }
+score() {
+  local output=$1 split=$2 size=$3
+  shift 3
+  casr score --results "$output/results.jsonl" --scorer "$LISTS/score.py" --reference "$LISTS/ref/$split.biasing_$size.tsv" --output "$output" "$@" >/dev/null
+  "$PY" - "$output/score.json" <<'EOF'
+import json, sys
+with open(sys.argv[1]) as f:
+    metrics = json.load(f)
+print("  " + "  ".join(f"{k} {metrics[k]['error_rate_percent']:.2f}" for k in ("WER", "U-WER", "B-WER")))
+if "unspoken_list_words" in metrics:
+    print("  #Halluc.", metrics["unspoken_list_words"])
+EOF
+}
 
 echo "== manifests and query features"
 casr prepare-librispeech --lists "$LISTS" --audio-root "$AUDIO" --output "$OUT/manifests" >/dev/null
@@ -39,26 +50,67 @@ for b in $BACKBONES; do for split in test-clean test-other; do for n in 100 500 
   echo "$b $split N=$n"; score "$d" "$split" "$n"
 done; done; done
 
-echo "== Table II: no list and wrong list at N=2000 (expected, test-other: Qwen 4.35/18.22 none, 18.34 wrong; Kimi 2.55/11.79, 12.04; Voxtral 3.30/15.64, 15.94; base models: drop --adapter)"
-for b in $BACKBONES; do for split in test-clean test-other; do
-  d="$OUT/decode_${b}_${split}_none"
-  casr decode --backbone "$b" --model "$(model_of $b)" --adapter "$(adapter_of $b)" --manifest "$OUT/manifests/${split}_n2000.jsonl" --output "$d" --device "$DEVICE" $(extra_of $b) >/dev/null
-  echo "$b $split no list"; score "$d" "$split" 2000
+echo "== Table II: base, LoRA-M and LoRA-C (see docs/RESULTS.md for all nine rows)"
+for split in test-clean test-other; do
   casr wrong-lists --manifest "$OUT/manifests/${split}_n2000.jsonl" --retrieval "$OUT/retrieval_${split}_n2000/retrieval.jsonl" --output "$OUT/wrong_${split}.jsonl" >/dev/null
-  d="$OUT/decode_${b}_${split}_wrong"
-  casr decode --backbone "$b" --model "$(model_of $b)" --adapter "$(adapter_of $b)" --manifest "$OUT/manifests/${split}_n2000.jsonl" \
-              --retrieval "$OUT/wrong_${split}.jsonl" --top-k 50 --output "$d" --device "$DEVICE" $(extra_of $b) >/dev/null
-  echo "$b $split wrong list"; score "$d" "$split" 2000
-done; done
-echo "   (Table II base rows: repeat the three conditions without --adapter; Voxtral off-domain rows: --adapter $CKPT/adapters/voxtral_offdomain)"
+done
+for b in $BACKBONES; do
+  recipes=(base LoRA-M)
+  if [[ -n "${LORA_C_DIR:-}" ]]; then
+    if [[ ! -f "$LORA_C_DIR/$b/adapter/adapter_config.json" ]]; then
+      echo "Missing LoRA-C adapter for $b under $LORA_C_DIR/$b/adapter" >&2
+      exit 1
+    fi
+    recipes+=(LoRA-C)
+  else
+    echo "Skipping the $b LoRA-C row. Set LORA_C_DIR to the training outputs to include it."
+  fi
+  for recipe in "${recipes[@]}"; do
+    adapter=()
+    case "$recipe" in
+      LoRA-M) adapter=(--adapter "$(adapter_of "$b")") ;;
+      LoRA-C) adapter=(--adapter "$LORA_C_DIR/$b/adapter") ;;
+    esac
+    for split in test-clean test-other; do
+      conditions=(none)
+      if [[ "$split" == test-other || "$recipe" == LoRA-M ]]; then conditions+=(retrieved wrong); fi
+      for condition in "${conditions[@]}"; do
+        d="$OUT/table2_${b}_${recipe}_${split}_${condition}"
+        retrieval=()
+        case "$condition" in
+          retrieved) retrieval=(--retrieval "$OUT/retrieval_${split}_n2000/retrieval.jsonl") ;;
+          wrong) retrieval=(--retrieval "$OUT/wrong_${split}.jsonl") ;;
+        esac
+        if [[ "$recipe" == LoRA-M && "$condition" == retrieved ]]; then
+          d="$OUT/decode_${b}_${split}_n2000"  # Already decoded for Table I.
+        else
+          if [[ "$recipe" == LoRA-M ]]; then d="$OUT/decode_${b}_${split}_${condition}"; fi
+          casr decode --backbone "$b" --model "$(model_of "$b")" "${adapter[@]}" --manifest "$OUT/manifests/${split}_n2000.jsonl" \
+                      "${retrieval[@]}" --top-k 50 --output "$d" --device "$DEVICE" $(extra_of "$b") >/dev/null
+        fi
+        echo "$b $recipe $split $condition"
+        score "$d" "$split" 2000 --count-list-words
+      done
+    done
+  done
+done
 
 echo "== List-size sweep, test-other (docs/RESULTS.md B.1; expected Kimi B-WER 4.22 at k=10, 4.21 at k=50)"
-for b in $BACKBONES; do for k in 5 10 20 30 80 120; do
-  d="$OUT/decode_${b}_test-other_k$k"
-  casr decode --backbone "$b" --model "$(model_of $b)" --adapter "$(adapter_of $b)" --manifest "$OUT/manifests/test-other_n2000.jsonl" \
-              --retrieval "$OUT/retrieval_test-other_n2000/retrieval.jsonl" --top-k "$k" --output "$d" --device "$DEVICE" $(extra_of $b) >/dev/null
-  echo "$b k=$k"; score "$d" test-other 2000
-done; done
+sweep="$OUT/sweep_test-other_top120"
+casr retrieve --query-features "$OUT/features_test-other" --manifest "$OUT/manifests/test-other_n2000.jsonl" \
+              --catalog "$CKPT/librispeech_catalog" --checkpoint "$CKPT/retriever_librispeech.pt" --output "$sweep" \
+              --top-k 120 --pools --device "$DEVICE" --queries-cache "$OUT/queries_test-other.npy" >/dev/null
+for b in $BACKBONES; do
+  adapter=$(adapter_of "$b")
+  if [[ "$b" == voxtral ]]; then adapter="$CKPT/adapters/voxtral_offdomain"; fi
+  for k in 0 5 10 20 30 50 80 120; do
+    d="$sweep/decode_${b}_k$k"
+    casr decode --backbone "$b" --model "$(model_of "$b")" --adapter "$adapter" --manifest "$OUT/manifests/test-other_n2000.jsonl" \
+                --retrieval "$sweep/retrieval.jsonl" --top-k "$k" --output "$d" --device "$DEVICE" $(extra_of "$b") >/dev/null
+    echo "$b k=$k"
+    score "$d" test-other 2000
+  done
+done
 
 echo "== Table IV: graph rerank (expected held-out per-mention Recall@10 25.41 / 28.73 / 25.14)"
 casr rerank --retrieval "$CKPT/spoken_wikipedia/retrieval_top500.jsonl" --graph "$CKPT/spoken_wikipedia/wikidata_neighbors.jsonl" --output "$OUT/swc_real.jsonl" --n1 500 --top-k 10 >/dev/null

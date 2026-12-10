@@ -1,12 +1,16 @@
-"""Adapter training data from LibriSpeech train-clean-360 (the matched recipe of the paper).
+"""Adapter training data from LibriSpeech train-clean-360.
 
-Every training utterance is assigned one of four conditions by a stable hash of its id
-(30 / 40 / 20 / 10 % before fallbacks; the realised mix on train-clean-360 is 31 / 41 / 20 / 8):
+In mixed-list training, a hash assigns none / correct / wrong / confusable at
+30 / 40 / 20 / 10 percent before fallbacks:
 
 * ``none``        no list in the prompt;
-* ``correct``     up to two rare words of the transcript plus distractors (five names in total);
-* ``wrong``       five distractors, none of which is in the transcript;
+* ``correct``     up to two rare words of the transcript plus distractors;
+* ``wrong``       distractors absent from the transcript;
 * ``confusable``  a correct list where one distractor is a phonetic near-neighbour of a gold word.
+
+The Table II recipes use 20–80 names per nonempty list and hold out development speakers.
+LoRA-C uses a correct list on every utterance with a rare word. The default mixed-list
+recipe uses five names and includes all speakers.
 
 The training target is always the normalised transcript. Rare words are transcript tokens of at
 least four letters that occur at most 20 times in the training transcripts; the evaluation lists
@@ -53,11 +57,16 @@ def _tokens(text: str) -> list[str]:
     return [token.lower() for token in WORD_RE.findall(text)]
 
 
-def _phonetic_keys(term: str) -> list[str]:
+def _phonetic_keys(term: str, *, split_tokens: bool = False) -> list[str]:
     try:
         import jellyfish
     except ImportError as error:  # pragma: no cover
         raise ImportError("pip install jellyfish (needed for the confusable condition)") from error
+    if split_tokens:
+        parts = term.split("'")
+        metaphone = "".join(jellyfish.metaphone(part) for part in parts)
+        soundex = jellyfish.soundex("".join(parts))
+        return [f"{kind}:{key}" for kind, key in (("metaphone", metaphone), ("soundex", soundex)) if key]
     return [f"metaphone:{jellyfish.metaphone(term)}", f"soundex:{jellyfish.soundex(term)}"]
 
 
@@ -84,9 +93,9 @@ def _pad(selected: list[str], vocabulary: list[str], forbidden: set[str], exampl
     return _stable_order(result[:limit], example_id, "candidate-position")
 
 
-def _context(example_id: str, text: str, assigned: str, vocabulary: list[str], confusables: dict[str, list[str]], limit: int) -> tuple[str, list[str], list[str]]:
+def _context(example_id: str, text: str, assigned: str, vocabulary: list[str], rare_terms: set[str], confusables: dict[str, list[str]], limit: int) -> tuple[str, list[str], list[str]]:
     transcript = set(_tokens(text))
-    gold = _stable_order(list(transcript & set(vocabulary)), example_id, "gold")[:2]
+    gold = _stable_order(list(transcript & rare_terms), example_id, "gold")[:2]
     if assigned == "none":
         return "none", [], gold
     if assigned == "wrong":
@@ -102,25 +111,29 @@ def _context(example_id: str, text: str, assigned: str, vocabulary: list[str], c
     return assigned, _pad(gold, vocabulary, set(), example_id, limit), gold
 
 
-def prepare_adapter_data(parquet_dir: str | Path, output_dir: str | Path, *, min_term_length: int = 4, max_term_frequency: int = 20, context_size: int = 5, limit: int | None = None) -> dict:
+def prepare_adapter_data(parquet_dir: str | Path, output_dir: str | Path, *, min_term_length: int = 4, max_term_frequency: int = 20, context_size: int = 5, limit: int | None = None, paper_recipe: str | None = None) -> dict:
     import pyarrow.parquet as pq
 
+    if paper_recipe not in (None, "LoRA-M", "LoRA-C"):
+        raise ValueError("paper_recipe must be LoRA-M or LoRA-C")
     paths = sorted(Path(parquet_dir).glob("*.parquet"))
     if not paths:
         raise FileNotFoundError(f"no parquet shards in {parquet_dir}")
     texts = []
     for path in paths:
         texts.extend(pq.read_table(path, columns=["text"]).column("text").to_pylist())
-        if limit and len(texts) >= limit:
+        if not paper_recipe and limit and len(texts) >= limit:
             break
     counts = Counter(token for text in texts for token in _tokens(text))
     vocabulary = sorted(t for t, c in counts.items() if len(t) >= min_term_length and c <= max_term_frequency and t not in STOPWORDS)
     if len(vocabulary) < 5:
         raise RuntimeError("rare-term vocabulary too small")
+    rare_terms = set(vocabulary)
     by_key: dict[str, list[str]] = defaultdict(list)
-    for term in vocabulary:
-        for key in _phonetic_keys(term):
-            by_key[key].append(term)
+    if paper_recipe != "LoRA-C":
+        for term in vocabulary:
+            for key in _phonetic_keys(term, split_tokens=paper_recipe == "LoRA-M"):
+                by_key[key].append(term)
     confusable: dict[str, set[str]] = defaultdict(set)
     for members in by_key.values():
         if len(members) >= 2:
@@ -140,10 +153,18 @@ def prepare_adapter_data(parquet_dir: str | Path, output_dir: str | Path, *, min
             for row in table.to_pylist():
                 if limit and written >= limit:
                     break
+                if paper_recipe and _stable_int(20260814, row["speaker_id"]) % 20 == 0:
+                    continue  # Held-out development speakers for both Table II recipes.
                 example_id = f"ls360_{row['id']}"
-                bucket = _stable_int("ls360-condition-v1", example_id) % 100
-                assigned = next(condition for upper, condition in CONDITIONS if bucket < upper)
-                effective, names, gold = _context(example_id, row["text"], assigned, vocabulary, confusables, context_size)
+                if paper_recipe == "LoRA-C":
+                    assigned = "correct"
+                else:
+                    bucket = _stable_int("ls360-condition-v1", example_id) % 100
+                    assigned = next(condition for upper, condition in CONDITIONS if bucket < upper)
+                list_size = context_size
+                if paper_recipe:
+                    list_size = 20 + _stable_int("ls360-context-size-v1", example_id) % 61
+                effective, names, gold = _context(example_id, row["text"], assigned, vocabulary, rare_terms, confusables, list_size)
                 audio_bytes = (row.get("audio") or {}).get("bytes")
                 if not audio_bytes:
                     raise RuntimeError(f"missing embedded audio: {row['id']}")
@@ -169,5 +190,7 @@ def prepare_adapter_data(parquet_dir: str | Path, output_dir: str | Path, *, min
             if limit and written >= limit:
                 break
     summary = {"rows": written, "rare_vocabulary": len(vocabulary), "assigned_conditions": dict(assigned_counts), "effective_conditions": dict(effective_counts), "context_size": context_size, "phonetic_groups": sum(len(m) >= 2 for m in by_key.values())}
+    if paper_recipe:
+        summary.update(paper_recipe=paper_recipe, context_size=[20, 80])
     write_json(output_dir / "summary.json", summary)
     return summary

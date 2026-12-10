@@ -2,15 +2,15 @@
 
 Everything below is fixed in `configs/` or in the code; this page explains the choices.
 
-Where the letter points to "the repository":
+Where to find details for each part of the letter:
 
 | Letter | Here |
 |---|---|
-| Sec. II-A, "remaining training settings for all components are listed in the repository" | §1 (retriever), §3 (adapters), `configs/*.json` |
-| Sec. II-C, "the same instruction template, given verbatim in the repository" | §3, prompt templates (three backbone-specific renderings of one content) |
-| Sec. III-B, prompt cost of top-50 vs top-10 lists | `docs/RESULTS.md` B.1 |
+| Sec. II-A and II-C, retriever and adapter training | §1 (retriever), §3 (adapters), `configs/*.json` |
+| Sec. II-C, decoder instructions | §3, prompts for the three backbones |
+| Supplement to Sec. III-B, decoder list-size sweep | `docs/RESULTS.md` B.1 |
 | Sec. III-D, expansion, ContextASR edge coverage, development sweeps | §2 and `docs/RESULTS.md` B.3 |
-| Sec. IV, timing and "measurement details are in the repository" | §5 and `docs/RESULTS.md` B.2 |
+| End of Sec. III-D, cost | §5 and `docs/RESULTS.md` B.2 |
 
 ## 0. The method in formulas
 
@@ -83,14 +83,16 @@ Graph: one-hop Wikidata neighbourhoods fetched uniformly for all 44,411 entities
 Wikipedia catalog (`casr fetch-graph`, at most 12 entity-valued claims per entity, 3 per property);
 169,000 nodes, 369,819 undirected edges. Scores: confidence `conf(n) = exp(clip((s_n - s_max)/0.05,
 -20, 0))`, coherence `c(e) = Σ conf(n)/sqrt(deg e · deg n)` over in-list neighbours `n ≠ e`, final
-`z(s) + 0.25 z(c)` over the acoustic top-500, output top-10. Depth (500) and weight (0.25) were
+`z(s) + 0.25 z(c)` over the acoustic top-500. Table IV evaluates the top 10 names. The synthetic
+decoding experiment passes the top 50 to Voxtral. Depth (500) and weight (0.25) were
 selected on the 49-utterance development stratum and frozen. The z-score of a constant vector is
 zero, so a list without any edge keeps its acoustic order.
 
-Controls: a degree-preserving endpoint shuffle (deterministic node permutation, seed 20260820,
-applied to both endpoints of every edge) and, in the synthetic study, random-pairing passages in
-which the co-mentioned entities are unrelated. Oracle graph: the test entities' own
-neighbourhoods (an upper bound, not a deployable setting).
+The shuffled control permutes entity labels across a fixed graph, preserving its topology and
+overall degree distribution. Table IV uses seed 20260820 for the held-out comparison and
+20260831 for the replication. In the synthetic study, the random-pairing control places
+unrelated entities in the same passage. The oracle graph uses the test entities' own
+neighbourhoods to estimate the headroom available with a better-focused graph.
 
 Searched and rejected: breadth-first candidate expansion from confident seeds (780 configurations
 on the development set; best held-out +0.55 [−2.23, 3.29] vs plain, +0.83 vs shuffled;
@@ -125,13 +127,18 @@ term through its official loss). Greedy decoding everywhere.
 | `voxtral_librispeech360` | same | 98,639 | same | 1e-4 | 8 |
 | `voxtral_offdomain` | Spoken Wikipedia (real and augmented), synthetic Kokoro speech, entity-retrieval renders, VoxPopuli; no LibriSpeech | 27,813 | 44 / 28 / 24 / 4 % | 1e-4 | 8 |
 
-**Conditions** (`casr prepare-adapter-data`): assigned by a stable hash of the utterance id at
-30 / 40 / 20 / 10 %, then fall back to `none`/`correct` when the utterance has no rare word or
-no phonetic neighbour exists. Correct: up to two rare words of the transcript plus distractors to
-five names; wrong: five distractors none of which is spoken; confusable: a correct list where one
-distractor is a metaphone or soundex neighbour of a gold word. Rare words are transcript tokens of
-at least four letters with at most 20 occurrences in the training transcripts (48,784 terms);
-evaluation lists are never read.
+**Table II training lists.** Use `casr prepare-adapter-data --paper-recipe LoRA-M` or
+`--paper-recipe LoRA-C`. Both recipes derive 48,784 rare terms from all 104,014
+train-clean-360 transcripts and hold out the same development speakers, leaving 98,639 training
+utterances. Eligible words contain at least four characters, occur at most 20 times and pass
+the stopword filter. Each nonempty list has 20–80 names, with its size and order fixed by the
+utterance ID. Correct lists contain up to two spoken rare words plus distractors. Wrong lists
+exclude transcript words. Confusable lists include a phonetic neighbor of a spoken rare word.
+
+LoRA-M initially assigns absent / correct / wrong / confusable lists in a 30 / 40 / 20 / 10
+ratio. Missing rare words or phonetic neighbors change the realized mix to the values above.
+LoRA-C supplies correct lists for 76,697 training utterances and no list for the other 21,942.
+Without `--paper-recipe`, the preparation command uses five names and all speakers.
 
 **Prompt templates** (`contextual_asr.prompt`), reproduced verbatim from the paper's decodes.
 The three backbones share one content (an instruction to transcribe, the candidate spellings, a

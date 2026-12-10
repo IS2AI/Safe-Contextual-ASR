@@ -1,10 +1,8 @@
 # Results of the letter, and the results it summarises in prose
 
-Numbering follows the submitted letter (Tables I–IV, Figs. 1–2). Everything the letter states in a
-sentence or points to "the repository" for is tabulated in Part B. All numbers are percentages
-unless stated; bracketed values are paired 95 % bootstrap intervals in percentage points (10,000
-utterance resamples). "Command" names the `casr` chain; `scripts/reproduce_paper.sh` runs the
-LibriSpeech chain in this order and prints the expected value next to each step.
+Numbering follows the letter (Tables I–IV and Figs. 1–2). Rates are percentages. Brackets give
+paired 95 % bootstrap intervals in percentage points (10,000 utterance resamples unless stated).
+`scripts/reproduce_paper.sh` runs the LibriSpeech comparisons and the held-out graph evaluation.
 
 ## Part A: tables and figures of the letter
 
@@ -16,9 +14,8 @@ LibriSpeech chain in this order and prints the expected value next to each step.
 | Ours, Kimi-Audio + adapter | 1.23 | 1.35 | 1.58 | 1.61 | 2.82 | 3.33 | 3.72 | 4.21 | 0.93 / 1.91 |
 | Ours, Voxtral-Small + LibriSpeech-360 adapter | 0.64 | 0.71 | 0.97 | 1.04 | 1.93 | 2.47 | 2.82 | 2.88 | 0.98 / 2.33 |
 
-Our rows: acoustic top-50 lists, no graph reranking, greedy decoding. Published rows of the
-letter's table are copied from the cited papers (DB-NNLM is system S5 of Le et al., 2021; the
-ContextASR anchor rows of Table III are the benchmark's Table 2).
+Our rows use acoustic top-50 lists and greedy decoding. Published rows come from the cited papers.
+DB-NNLM is system S5 of Le et al. (2021).
 
 Command, per split and N: `casr prepare-librispeech` → `casr extract-features` (test split) →
 `casr retrieve --pools --top-k 50` on `<split>_n<N>.jsonl` → `casr decode --backbone <b> --adapter
@@ -33,15 +30,28 @@ top-50 (`configs/retriever_librispeech.json`, `--init-checkpoint`).
 
 ### Table II: decoder adaptation and context robustness (N = 2000, top-50)
 
-| Backbone | Adapter | no-list WER tc / to | no-list B-WER to | retrieved B-WER to | wrong-list B-WER to |
-|---|---|---|---|---|---|
-| Qwen-Audio | none | 1.91 / 4.17 | 18.43 | 99.8 | 99.9 |
-| Qwen-Audio | adapter | 1.90 / 4.35 | 18.22 | 6.64 | 18.34 |
-| Voxtral-Small | none | 2.07 / 3.93 | 14.07 | 6.15 | 15.27 |
-| Voxtral-Small | off-domain adapter | 2.19 / 3.90 | 14.82 | 5.31 | 14.60 |
-| Voxtral-Small | LibriSpeech-360 adapter | 1.56 / 3.30 | 15.64 | 2.88 | 15.94 |
-| Kimi-Audio | none | 1.52 / 2.81 | 11.61 | 9.57 | 12.13 |
-| Kimi-Audio | adapter | 1.33 / 2.55 | 11.79 | 4.21 | 12.04 |
+| Backbone | Adapter | No-list WER tc / to | No-list B-WER | Retrieved B-WER | Retrieved #Halluc. | Wrong B-WER | Wrong #Halluc. |
+|---|---|---|---|---|---|---|---|
+| Qwen-Audio | None | 1.91 / 4.17 | 18.43 | 99.8 | 127 | 99.9 | 145 |
+| Qwen-Audio | LoRA-M | 1.90 / 4.35 | 18.22 | 6.64 | 157 | 18.34 | 27 |
+| Qwen-Audio | LoRA-C | 1.93 / 4.22 | 18.93 | 6.00 | 240 | 18.93 | 43 |
+| Voxtral-Small | None | 2.07 / 3.93 | 14.07 | 6.15 | 65 | 15.27 | 5 |
+| Voxtral-Small | LoRA-M | 1.56 / 3.30 | 15.64 | 2.88 | 224 | 15.94 | 48 |
+| Voxtral-Small | LoRA-C | 1.74 / 3.46 | 16.41 | 2.84 | 241 | 16.37 | 81 |
+| Kimi-Audio | None | 1.52 / 2.81 | 11.61 | 9.57 | 235 | 12.13 | 0 |
+| Kimi-Audio | LoRA-M | 1.33 / 2.55 | 11.79 | 4.21 | 142 | 12.04 | 6 |
+| Kimi-Audio | LoRA-C | 1.38 / 2.59 | 12.39 | 3.93 | 199 | 12.52 | 17 |
+
+All B-WERs and counts are on the 2,939 test-other utterances. None is the base model. LoRA-M
+trains with mixed lists. LoRA-C uses a correct list whenever a training utterance contains an
+eligible rare word and otherwise receives no list. For each utterance, #Halluc. sums the
+positive excess of hypothesis over reference counts for each distinct prompted word.
+LoRA-C writes 1.6–2.8 times as many unspoken wrong-list words as LoRA-M across the three models.
+With retrieved lists, the ratios are 1.5 for Qwen and 1.4 for Kimi.
+
+The gold-list control inserts missing spoken rare words into the retrieved top 50 and displaces
+the lowest-ranked distractors. This changes 91 of the 2,939 test-other lists. LoRA-M B-WER falls
+from 6.64 to 6.32 for Qwen, 2.88 to 2.37 for Voxtral and 4.21 to 3.79 for Kimi.
 
 The numbers behind the letter's robustness sentences:
 
@@ -58,18 +68,20 @@ The numbers behind the letter's robustness sentences:
 | same, wrong-list B-WER | +1.35 [0.51, 2.19] |
 | Retrieved-list overall WER, test-other | base Kimi 4.12, base Voxtral 3.38, off-domain Voxtral 2.85 |
 
-Introductory statistic of the letter (adapted Qwen-Audio, no list, test-other): rare words are
-10.22 % of the reference words and 42.8 % of the errors; B-WER 18.22, U-WER 2.77
-(1,304 / 46,993).
+In the base Qwen-Audio no-list decode on test-other, rare words make up 10.22 % of reference
+words and account for 45.1 % of errors. B-WER is 18.43.
 
 Commands: as Table I with `--adapter` omitted for the base rows, no `--retrieval` for the no-list
 rows, and the output of `casr wrong-lists` as `--retrieval` for the wrong-list rows.
+Add `--count-list-words` to `casr score` to write `unspoken_list_words` in `score.json`.
+The weight bundle contains the mixed-list adapters and the off-domain Voxtral adapter.
+Build the LoRA-C training manifest with `casr prepare-adapter-data --paper-recipe LoRA-C`
+and train the matching backbone as described in the [README](../README.md#train-your-own).
 
 ### Table III: transfer
 
 | Corpus (decoder) | metric | R@50 | none | retrieved | oracle | headroom recovered |
 |---|---|---|---|---|---|---|
-| LibriSpeech test-other (Kimi-Audio) | B-WER | 97.9 | 11.8 | 4.2 | 4.2 | 100 % |
 | Earnings-22, 771 utterances, session catalogs of 167 names on average (Voxtral, off-domain adapter) | B-WER | 89.1 | 39.8 | 20.8 | 14.3 | 75 % |
 | Spoken Wikipedia, 450 utterances, 44,411-entity catalog (Voxtral, off-domain adapter) | B-WER, two catastrophic utterances excluded | 49.4 | 3.15 | 3.08 | 1.30 | 4 % |
 | ContextASR-Bench, 15,326 English utterances (Voxtral, off-domain adapter) | NE-WER | 2.7 | 22.0 | 21.6 | 7.2 | 2 % |
@@ -83,7 +95,7 @@ top-50. ContextASR-Bench in full (official scripts, aggregated like the benchmar
 | Condition | WER | NE-WER |
 |---|---:|---:|
 | none | 8.58 | 21.98 |
-| retrieved acoustic top-50 (gold coverage 3,072 / 115,522 = 2.66 %) | 8.77 | 21.62 |
+| retrieved acoustic top-50 (gold coverage 3,072 / 115,522 = 2.66 %) | 8.76 | 21.62 |
 | fine context (benchmark gold names + domain) | 6.15 | 7.22 |
 | wrong context (benchmark) | 8.51 | 21.53 |
 
@@ -100,8 +112,11 @@ ContextASR command: `casr contextasr --stage run --conditions none fine wrong re
 | Setting | plain / real graph / shuffled graph | Δ vs plain | Δ vs shuffled |
 |---|---|---|---|
 | Held-out, 103 utterances, 362 mentions | 25.4 / 28.7 / 25.1 | +3.3 [1.1, 5.5] | +3.6 [1.4, 5.8] |
-| Replication, 97 utterances, 333 mentions, 55 previously unused articles | 30.3 / 35.1 / 28.8 | +4.8 [1.9, 8.1] | +6.3 [3.0, 9.8] |
+| Replication, 97 utterances, 333 mentions, 55 additional articles | 30.3 / 35.1 / 28.8 | +4.8 [1.9, 8.1] | +6.3 [3.0, 9.8] |
 | Oracle graph (test entities' own neighbourhoods), held-out | 25.4 / 34.3 / 26.0 | +8.8 [5.8, 11.9] | +8.3 [5.0, 11.6] |
+
+The replication repeats the comparison of acoustic and graph-reranked lists on articles outside
+the first evaluation set. Both sets use the same acoustic retriever, Wikidata graph and reranking weight.
 
 Entity-dense means at least three entities in the utterance: 152 such utterances in the main
 Spoken Wikipedia set, 49 for development (depth N1 = 500 and weight 0.25 were chosen there) and
@@ -123,7 +138,7 @@ random-pairing controls within about ±1 of zero. Design in `docs/DETAILS.md` §
 
 ## Part B: results the letter only summarises
 
-### B.1 Decoder list size k (letter Sec. III-B, "prompt cost")
+### B.1 Decoder list size k (supplementary sweep)
 
 Test-other, N = 2000, retrieved lists, B-WER by k (`casr decode --top-k <k>`):
 
@@ -144,7 +159,9 @@ LibriSpeech-360 Voxtral adapter has no full-test sweep. Figure and data:
 [`list_size_sweep_test_clean.csv`](figures/list_size_sweep_test_clean.csv); the CSVs also hold
 the oracle-list arm and WER / U-WER.
 
-### B.2 Cost (letter Sec. IV): batch 1 on one H100, 200 test-other utterances of 6.8 s, top-10 lists
+### B.2 Cost (end of letter Sec. III-D)
+
+Batch 1 on one H100, 200 test-other utterances averaging 6.8 s, top-10 lists.
 
 | Stage | Qwen-Audio | Voxtral-Small (LibriSpeech-360 adapter) | Kimi-Audio |
 |---|---|---|---|
@@ -161,7 +178,13 @@ the batch-1 tower features differ from the batch-16 features behind the accuracy
 retrieval and rerank timings come from `summary.json` of `casr retrieve` and a CPU loop over
 `rerank_ranking`.
 
-### B.3 Graph reranking beyond Table IV (letter Sec. III-D, "details in the repository")
+### B.3 Graph reranking beyond Table IV (Sec. III-D and Discussion)
+
+The Discussion reports the share of name mentions missed by the no-list Voxtral decoder.
+On the 360 graph-connected synthetic texts, pooled over four speech renderings, it recognized
+8,901 of 10,080 mentions and missed 11.70 %. On entity-dense Spoken Wikipedia, it recognized
+345 of 362 held-out mentions (4.70 % missed) and 321 of 333 replication mentions (3.60 %
+missed). Table III reports biased-word edit rates over the larger transfer set.
 
 - Transcript level: decoding the exact reranked top-10 lists changes B-WER by 0.00 [0.00, 0.00]
   on the held-out stratum and −0.11 [−0.47, +0.22] on the replication set; oracle lists give

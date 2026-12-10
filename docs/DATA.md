@@ -28,8 +28,8 @@ name list (209,361 entries after normalisation, identical to the released catalo
 ## Released catalog, heads, adapters, graph (all from the hub, via `scripts/download_models.sh`)
 
 ```
-checkpoints/retriever_librispeech.pt         LibriSpeech head (32 slots, epoch 5)      57 MB
-checkpoints/retriever_entity.pt              entity head for the other corpora           57 MB
+checkpoints/retriever_librispeech.pt         LibriSpeech head (32 slots, epoch 5)      59 MB
+checkpoints/retriever_entity.pt              entity head for the other corpora           59 MB
 checkpoints/retriever_librispeech_pilot16.pt 16-slot pilot the LibriSpeech head starts from
 checkpoints/librispeech_catalog/             vectors.npy (209,361 x 1024, float16) + entries.jsonl   445 MB
 checkpoints/adapters/{qwen_audio,kimi_audio,voxtral_offdomain,voxtral_librispeech360}/   PEFT adapters
@@ -51,15 +51,17 @@ repository for `code/evaluation`. 15,326 Speech-EN utterances; the scoring code 
 
 ## Earnings-22 and Spoken Wikipedia (Table III rows, Table IV, Fig. 2)
 
-The Spoken Wikipedia retrieval rankings and annotations used by Table IV are released
-(`checkpoints/spoken_wikipedia/`), so Table IV and the rerank check of `reproduce_small.sh`
-need no corpus download. Re-running retrieval on the 450 test utterances needs the Spoken
-Wikipedia Corpus English 2.0 (https://nats.gitlab.io/swc/, CC BY-SA); the segment list is in
-`checkpoints/spoken_wikipedia/annotations.jsonl` (`example_id` encodes article and segment).
+The released rankings and annotations in `checkpoints/spoken_wikipedia/` cover the original
+450 utterances. The Table IV step in `reproduce_paper.sh` selects the 103 held-out entity-dense
+utterances and reproduces the acoustic, real-graph and shuffled-graph scores. The shorter
+`reproduce_small.sh` checks the acoustic and real-graph scores.
+The 97-utterance replication uses a separate evaluation set. Re-running acoustic retrieval on
+the original 450 needs the Spoken Wikipedia Corpus English 2.0 (https://nats.gitlab.io/swc/,
+CC BY-SA). The segment identifiers in `annotations.jsonl` encode the article and segment.
 Earnings-22 (https://github.com/revdotcom/speech-datasets, CC BY-SA): the 771-utterance test
 manifest and the per-session catalogs behind the Table III row are derived session lists whose
-redistribution is still being checked; they are not part of this release yet, so that row is
-the one result the hub files do not reproduce. `docs/DETAILS.md` describes how the sessions and
+redistribution is still being checked. Reproducing that row requires those lists in addition to
+the Hub files. `docs/DETAILS.md` describes how the sessions and
 catalogs were built.
 
 ## Training data
