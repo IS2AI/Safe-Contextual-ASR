@@ -3,7 +3,7 @@
 Code, weights and data recipes for **Context-Robust Biasing for Speech LLMs with Acoustic
 Entity Retrieval**.
 
-[Paper (PDF)](docs/paper.pdf) · [Model weights, catalog and graph](https://huggingface.co/issai/Safe-Contextual-ASR)
+[Model weights, catalog and graph](https://huggingface.co/issai/Safe-Contextual-ASR)
 
 A speech LLM can be biased toward names and rare words written into its prompt, but only if the
 right terms are selected from a large catalog and a wrong or missing list does not damage the
